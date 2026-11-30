@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -237,11 +238,14 @@ fun AdminPortalScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(VoidBlack)
+            .safeDrawingPadding()
+            .testTag("admin_portal_root")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .testTag("admin_top_header"),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
