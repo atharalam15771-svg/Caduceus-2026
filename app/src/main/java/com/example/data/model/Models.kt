@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -26,6 +27,7 @@ enum class EventStatus(val label: String) {
     COMPLETED("COMPLETED")
 }
 
+@Keep
 @IgnoreExtraProperties
 data class CaduceusUser(
     @DocumentId val id: String = "",
@@ -41,6 +43,7 @@ data class CaduceusUser(
     val rollNumber: String = "",
     val isStudent: Boolean = true,
     val profileCompleted: Boolean = false,
+    val personalDetailsLocked: Boolean = false,
     val role: String = UserRole.STUDENT.name,
     val approvalStatus: String = ApprovalStatus.PENDING.name,
     val festPassId: String = "",
@@ -54,6 +57,7 @@ data class CaduceusUser(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
 @IgnoreExtraProperties
 data class CaduceusEvent(
     @DocumentId val id: String = "",
@@ -62,17 +66,20 @@ data class CaduceusEvent(
     val description: String = "",
     val venueId: String = "",
     val venueName: String = "Main Auditorium",
-    val startTime: String = "", // e.g. "2026-11-20T10:00:00+05:30"
+    val startTime: String = "", // e.g. "2026-12-19T18:00:00+05:30" or readable schedule
     val endTime: String = "",
     val status: String = EventStatus.UPCOMING.name,
     val coordinatorName: String = "",
     val coordinatorPhone: String = "",
     val rules: String = "",
+    val registrationLink: String = "",
+    val posterUrl: String = "",
     val isFeatured: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
 @IgnoreExtraProperties
 data class CaduceusNotification(
     @DocumentId val id: String = "",
@@ -82,6 +89,18 @@ data class CaduceusNotification(
     val targetVenue: String = "",
     val eventId: String = "",
     val isPinned: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserNotification(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val message: String = "",
+    val category: String = "ACCOUNT_APPROVED",
+    val read: Boolean = false,
+    val bannerDismissed: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 

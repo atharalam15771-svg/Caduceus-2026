@@ -8,14 +8,32 @@
         "phone": { "type": "string" },
         "collegeName": { "type": "string" },
         "department": { "type": "string" },
+        "designation": { "type": "string" },
         "studentId": { "type": "string" },
+        "batch": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "isStudent": { "type": "boolean" },
+        "profileCompleted": { "type": "boolean" },
+        "personalDetailsLocked": { "type": "boolean" },
         "role": { "type": "string" },
         "approvalStatus": { "type": "string" },
         "festPassId": { "type": "string" },
         "zodiacSign": { "type": "string" },
         "photoUrl": { "type": "string" },
+        "checkedIn": { "type": "boolean" },
+        "checkedInBy": { "type": "string" },
         "createdAt": { "type": "timestamp" },
         "updatedAt": { "type": "timestamp" }
+      }
+    },
+    "user_notifications": {
+      "fields": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "bannerDismissed": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" }
       }
     },
     "events": {
@@ -31,6 +49,8 @@
         "coordinatorName": { "type": "string" },
         "coordinatorPhone": { "type": "string" },
         "rules": { "type": "string" },
+        "registrationLink": { "type": "string" },
+        "posterUrl": { "type": "string" },
         "isFeatured": { "type": "boolean" },
         "createdAt": { "type": "timestamp" },
         "updatedAt": { "type": "timestamp" }

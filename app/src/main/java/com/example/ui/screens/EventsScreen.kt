@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Directions
@@ -70,6 +71,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.model.CaduceusEvent
 import com.example.data.model.EventStatus
+import com.example.data.util.EventPosterImage
 import com.example.ui.components.EventCard
 import com.example.ui.components.EventStatusBadge
 import com.example.ui.theme.AntiqueGold
@@ -323,14 +325,25 @@ fun EventsScreen(
                                 EventStatusBadge(status = event.status)
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            Image(
-                                painter = painterResource(id = R.drawable.mohammed_irfan_poster),
-                                contentDescription = "Mohammed Irfan Live in Concert on 19th December 2026",
-                                contentScale = ContentScale.FillWidth,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
+                            if (event.posterUrl.isNotBlank()) {
+                                EventPosterImage(
+                                    posterUrl = event.posterUrl,
+                                    contentDescription = "${event.title} Poster",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(id = R.drawable.mohammed_irfan_poster),
+                                    contentDescription = "Mohammed Irfan Live in Concert on 19th December 2026",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                            }
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = event.title,
@@ -369,28 +382,39 @@ fun EventDetailScreen(
     var showPosterZoom by remember { mutableStateOf(false) }
     val isConcert = event.id == "mohammed_irfan_live" ||
         event.title.contains("MOHAMMED IRFAN", ignoreCase = true)
+    val hasCustomPoster = event.posterUrl.isNotBlank()
+    val showAnyPoster = hasCustomPoster || isConcert
 
-    var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000)
-            currentTimeMillis = System.currentTimeMillis()
+    val parsedStartMillis = remember(event.startTime) {
+        if (!event.startTime.contains("T")) {
+            null
+        } else {
+            try {
+                val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+                }
+                val cleanDate = event.startTime.substringBefore("+").substringBefore("Z")
+                sdf.parse(cleanDate)?.time
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
-    val (days, hours, minutes, seconds, isStarted) = remember(currentTimeMillis, event.startTime) {
-        val targetMillis = try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+    var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(parsedStartMillis) {
+        if (parsedStartMillis != null) {
+            while (true) {
+                delay(1000)
+                currentTimeMillis = System.currentTimeMillis()
             }
-            val cleanDate = event.startTime.substringBefore("+").substringBefore("Z")
-            sdf.parse(cleanDate)?.time ?: (System.currentTimeMillis() + 3600000L)
-        } catch (e: Exception) {
-            System.currentTimeMillis() + 3600000L
         }
+    }
 
+    val (days, hours, minutes, seconds, isStarted) = remember(currentTimeMillis, parsedStartMillis) {
+        val targetMillis = parsedStartMillis ?: 0L
         val diff = targetMillis - currentTimeMillis
-        if (diff <= 0) {
+        if (parsedStartMillis == null || diff <= 0) {
             listOf(0L, 0L, 0L, 0L, true)
         } else {
             val d = diff / (1000 * 60 * 60 * 24)
@@ -402,29 +426,40 @@ fun EventDetailScreen(
     }
 
     val formattedSchedule = remember(event.startTime, event.endTime) {
-        try {
-            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+        if (event.startTime.contains("T")) {
+            try {
+                val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+                }
+                val dateFormatter = SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+                }
+                val timeFormatter = SimpleDateFormat("HH:mm", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+                }
+                val startParsed = parser.parse(event.startTime.substringBefore("+").substringBefore("Z"))
+                val endParsed = if (event.endTime.contains("T")) {
+                    parser.parse(event.endTime.substringBefore("+").substringBefore("Z"))
+                } else null
+                when {
+                    startParsed != null && endParsed != null ->
+                        "${dateFormatter.format(startParsed)} to ${timeFormatter.format(endParsed)} IST"
+                    startParsed != null ->
+                        "${dateFormatter.format(startParsed)} IST"
+                    else -> event.startTime
+                }
+            } catch (_: Exception) {
+                event.startTime
             }
-            val dateFormatter = SimpleDateFormat("dd MMM yyyy • HH:mm", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("Asia/Kolkata")
-            }
-            val timeFormatter = SimpleDateFormat("HH:mm", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("Asia/Kolkata")
-            }
-            val startParsed = parser.parse(event.startTime.substringBefore("+").substringBefore("Z"))
-            val endParsed = parser.parse(event.endTime.substringBefore("+").substringBefore("Z"))
-            if (startParsed != null && endParsed != null) {
-                "${dateFormatter.format(startParsed)} to ${timeFormatter.format(endParsed)} IST"
-            } else {
-                event.startTime.substringAfter("T").take(5) + " to " + event.endTime.substringAfter("T").take(5)
-            }
-        } catch (_: Exception) {
-            event.startTime.substringAfter("T").take(5) + " to " + event.endTime.substringAfter("T").take(5)
+        } else {
+            listOf(event.startTime.trim(), event.endTime.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" • ")
+                .ifBlank { "Schedule To Be Announced" }
         }
     }
 
-    if (showPosterZoom && isConcert) {
+    if (showPosterZoom && showAnyPoster) {
         Dialog(
             onDismissRequest = { showPosterZoom = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -450,15 +485,27 @@ fun EventDetailScreen(
                             )
                         }
                     }
-                    Image(
-                        painter = painterResource(id = R.drawable.mohammed_irfan_poster),
-                        contentDescription = "Mohammed Irfan Live in Concert Poster",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.5.dp, AntiqueGold, RoundedCornerShape(16.dp))
-                    )
+                    if (hasCustomPoster) {
+                        EventPosterImage(
+                            posterUrl = event.posterUrl,
+                            contentDescription = "${event.title} Poster",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.5.dp, AntiqueGold, RoundedCornerShape(16.dp))
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.mohammed_irfan_poster),
+                            contentDescription = "Mohammed Irfan Live in Concert Poster",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.5.dp, AntiqueGold, RoundedCornerShape(16.dp))
+                        )
+                    }
                 }
             }
         }
@@ -539,7 +586,20 @@ fun EventDetailScreen(
                     )
                 )
 
-                if (isConcert) {
+                if (hasCustomPoster) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    EventPosterImage(
+                        posterUrl = event.posterUrl,
+                        contentDescription = "${event.title} Poster",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, AntiqueGold, RoundedCornerShape(12.dp))
+                            .clickable { showPosterZoom = true }
+                            .testTag("event_detail_poster")
+                    )
+                } else if (isConcert) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Image(
                         painter = painterResource(id = R.drawable.mohammed_irfan_poster),
@@ -550,46 +610,49 @@ fun EventDetailScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, AntiqueGold, RoundedCornerShape(12.dp))
                             .clickable { showPosterZoom = true }
+                            .testTag("event_detail_poster")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                if (parsedStartMillis != null) {
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                // Individual Countdown Timer
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = DarkObsidian),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    // Individual Countdown Timer
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = DarkObsidian),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(
-                            text = if (isStarted as Boolean) "STATUS: EVENT UNDERWAY" else "STARTS IN (IST):",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = if (isStarted) AntiqueGold else TextMuted,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        if (!isStarted) {
-                            Spacer(modifier = Modifier.height(6.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Text(
-                                text = String.format(
-                                    "%02d DAYS : %02d HRS : %02d MINS : %02d SECS",
-                                    days,
-                                    hours,
-                                    minutes,
-                                    seconds
-                                ),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    color = TextWhite,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
+                                text = if (isStarted as Boolean) "STATUS: EVENT UNDERWAY" else "STARTS IN (IST):",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (isStarted) AntiqueGold else TextMuted,
+                                    fontWeight = FontWeight.Bold
                                 )
                             )
+                            if (!isStarted) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = String.format(
+                                        "%02d DAYS : %02d HRS : %02d MINS : %02d SECS",
+                                        days,
+                                        hours,
+                                        minutes,
+                                        seconds
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        color = TextWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -718,13 +781,51 @@ fun EventDetailScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Action Buttons: Directions, Share, Reminder
+        // Action Buttons: Registration Link (optional), Directions, Share, Reminder
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (event.registrationLink.isNotBlank()) {
+                Button(
+                    onClick = {
+                        try {
+                            val raw = event.registrationLink.trim()
+                            val normalized = if (raw.startsWith("http://", ignoreCase = true) ||
+                                raw.startsWith("https://", ignoreCase = true)
+                            ) {
+                                raw
+                            } else {
+                                "https://$raw"
+                            }
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalized)))
+                        } catch (_: Exception) {}
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("event_registration_link_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBloodRed)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Open Registration Link",
+                        tint = AntiqueGold
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "OPEN REGISTRATION LINK",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = AntiqueGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            }
+
             Button(
                 onClick = {
                     try {

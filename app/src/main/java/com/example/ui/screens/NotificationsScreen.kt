@@ -21,9 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,25 +33,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CaduceusNotification
+import com.example.data.model.UserNotification
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BorderDark
 import com.example.ui.theme.DarkBloodRed
 import com.example.ui.theme.DarkObsidian
 import com.example.ui.theme.PrimaryCrimson
-import com.example.ui.theme.SolarGold
-import com.example.ui.theme.StatusLive
-import com.example.ui.theme.StatusStartingSoon
+import com.example.ui.theme.StatusCompleted
 import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.SurfaceCardElevated
 import com.example.ui.theme.TextLightGrey
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextWhite
@@ -59,15 +61,42 @@ import com.example.ui.theme.VoidBlack
 @Composable
 fun NotificationsScreen(
     notifications: List<CaduceusNotification>,
-    onSelectNotification: (CaduceusNotification) -> Unit
+    onSelectNotification: (CaduceusNotification) -> Unit,
+    userNotifications: List<UserNotification> = emptyList(),
+    showApprovedFallback: Boolean = false,
+    onMarkUserNotificationsRead: () -> Unit = {}
 ) {
+    LaunchedEffect(userNotifications) {
+        if (userNotifications.any { !it.read }) {
+            onMarkUserNotificationsRead()
+        }
+    }
+
+    val displayedPersonalNotifs = remember(userNotifications, showApprovedFallback) {
+        if (userNotifications.any { it.category == "ACCOUNT_APPROVED" }) {
+            userNotifications
+        } else if (showApprovedFallback) {
+            listOf(
+                UserNotification(
+                    id = "registration_approved",
+                    title = "Registration Approved",
+                    message = "Your registration has been approved! You now have full access to the app.",
+                    category = "ACCOUNT_APPROVED",
+                    read = true,
+                    bannerDismissed = false
+                )
+            ) + userNotifications
+        } else {
+            userNotifications
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(VoidBlack)
             .padding(top = 16.dp)
     ) {
-        // Header
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             Text(
                 text = "COMMUNICATION DISPATCH",
@@ -79,14 +108,14 @@ fun NotificationsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Real-time emergency announcements, venue changes and starting-soon alerts.",
+                text = "Account approval alerts, festival announcements, venue changes and starting-soon alerts.",
                 style = MaterialTheme.typography.bodySmall.copy(color = TextLightGrey)
             )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        if (notifications.isEmpty()) {
+        if (notifications.isEmpty() && displayedPersonalNotifs.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -105,12 +134,132 @@ fun NotificationsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(notifications) { notif ->
-                    NotificationCard(
-                        notification = notif,
-                        onClick = { onSelectNotification(notif) }
-                    )
+                if (displayedPersonalNotifs.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "ACCOUNT & REGISTRATION UPDATES",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = AntiqueGold,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                        )
+                    }
+                    items(
+                        displayedPersonalNotifs,
+                        key = { "personal_${it.id.ifBlank { it.title }}" }
+                    ) { uNotif ->
+                        UserNotificationCard(notification = uNotif)
+                    }
                 }
+
+                if (notifications.isNotEmpty()) {
+                    if (displayedPersonalNotifs.isNotEmpty()) {
+                        item {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "FESTIVAL BROADCASTS",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = AntiqueGold,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                )
+                            )
+                        }
+                    }
+                    items(notifications) { notif ->
+                        NotificationCard(
+                            notification = notif,
+                            onClick = { onSelectNotification(notif) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserNotificationCard(notification: UserNotification) {
+    val isApproval = notification.category == "ACCOUNT_APPROVED"
+    val tag = if (isApproval) "notification_account_approved_card" else "notification_user_${notification.id}"
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = Brush.horizontalGradient(
+                if (isApproval) listOf(StatusCompleted, AntiqueGold) else listOf(AntiqueGold, BorderDark)
+            ),
+            width = 1.5.dp
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (isApproval) StatusCompleted.copy(alpha = 0.16f) else DarkObsidian)
+                    .border(1.dp, if (isApproval) StatusCompleted else AntiqueGold, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isApproval) Icons.Default.VerifiedUser else Icons.Default.Info,
+                    contentDescription = notification.title,
+                    tint = if (isApproval) StatusCompleted else AntiqueGold,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = notification.title.ifBlank { "Account Update" },
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = TextWhite,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = if (isApproval) StatusCompleted.copy(alpha = 0.2f) else DarkBloodRed,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = if (isApproval) "APPROVED" else "NOTICE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = if (isApproval) StatusCompleted else AntiqueGold,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = notification.message,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = TextLightGrey,
+                        lineHeight = 20.sp
+                    )
+                )
             }
         }
     }
@@ -121,7 +270,9 @@ fun NotificationCard(
     notification: CaduceusNotification,
     onClick: () -> Unit
 ) {
-    val isUrgent = notification.isPinned || notification.category == "URGENT_CALLOUT"
+    val isUrgent = notification.isPinned ||
+        notification.category == "URGENT_CALLOUT" ||
+        notification.category == "NEW_EVENT"
 
     Card(
         modifier = Modifier
@@ -156,6 +307,7 @@ fun NotificationCard(
                     imageVector = when (notification.category) {
                         "VENUE_CHANGE" -> Icons.Default.Warning
                         "URGENT_CALLOUT" -> Icons.Default.Campaign
+                        "NEW_EVENT" -> Icons.Default.Event
                         else -> Icons.Default.Info
                     },
                     contentDescription = "Alert",

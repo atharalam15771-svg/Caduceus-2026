@@ -14,6 +14,7 @@ import com.example.data.model.CaduceusVenue
 import com.example.data.model.EventStatus
 import com.example.data.model.FestSettings
 import com.example.data.model.LeaderboardEntry
+import com.example.data.model.UserNotification
 import com.example.data.model.UserRole
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -79,12 +80,17 @@ class CaduceusRepository(private val context: Context) {
             return user.approvalStatus == ApprovalStatus.APPROVED.name
         }
 
+        fun isPersonalDetailsLocked(user: CaduceusUser?): Boolean {
+            if (user == null) return false
+            return user.personalDetailsLocked || user.profileCompleted
+        }
+
         fun shouldPromptPersonalDetails(user: CaduceusUser?): Boolean {
             if (user == null) return false
             if (user.role == UserRole.SUPER_ADMIN.name || user.role == UserRole.EVENT_ADMIN.name) {
                 return false
             }
-            return !user.profileCompleted
+            return !isPersonalDetailsLocked(user)
         }
     }
 
@@ -135,6 +141,25 @@ class CaduceusRepository(private val context: Context) {
         val role = resolveRole(resolvedEmail, existing?.role)
         val approval = resolveApprovalStatus(role, existing?.approvalStatus)
 
+        if (existingSnap.exists() && existing != null && isPersonalDetailsLocked(existing)) {
+            val timestampUpdates = hashMapOf<String, Any>(
+                "lastLoginAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (role == UserRole.SUPER_ADMIN.name && existing.role != UserRole.SUPER_ADMIN.name) {
+                timestampUpdates["role"] = UserRole.SUPER_ADMIN.name
+            }
+            if (role == UserRole.SUPER_ADMIN.name && existing.approvalStatus != ApprovalStatus.APPROVED.name) {
+                timestampUpdates["approvalStatus"] = ApprovalStatus.APPROVED.name
+            }
+            docRef.update(timestampUpdates).await()
+            return@runCatching existing.copy(
+                id = uid,
+                role = role,
+                approvalStatus = approval
+            )
+        }
+
         val resolvedName = if (fullName.isNotBlank() && fullName != "Caduceus Attendee") {
             fullName
         } else {
@@ -148,6 +173,7 @@ class CaduceusRepository(private val context: Context) {
         val resolvedRoll = existing?.rollNumber?.takeIf { it.isNotBlank() } ?: (existing?.studentId ?: studentId)
         val resolvedIsStudent = existing?.isStudent ?: true
         val resolvedCompleted = existing?.profileCompleted ?: false
+        val resolvedLocked = existing?.personalDetailsLocked ?: false
 
         val payload = hashMapOf<String, Any>(
             "userId" to uid,
@@ -162,6 +188,7 @@ class CaduceusRepository(private val context: Context) {
             "rollNumber" to resolvedRoll,
             "isStudent" to resolvedIsStudent,
             "profileCompleted" to resolvedCompleted,
+            "personalDetailsLocked" to resolvedLocked,
             "role" to role,
             "approvalStatus" to approval,
             "festPassId" to festPassId,
@@ -191,6 +218,7 @@ class CaduceusRepository(private val context: Context) {
             rollNumber = resolvedRoll,
             isStudent = resolvedIsStudent,
             profileCompleted = resolvedCompleted,
+            personalDetailsLocked = resolvedLocked,
             role = role,
             approvalStatus = approval,
             festPassId = festPassId,
@@ -206,13 +234,24 @@ class CaduceusRepository(private val context: Context) {
         collegeName: String,
         designation: String,
         batch: String,
-        rollNumber: String
+        rollNumber: String,
+        phone: String = ""
     ): Result<Unit> = runCatching {
+        val docRef = db.collection("users").document(uid)
+        val existingSnap = docRef.get().await()
+        val existing = existingSnap.toObject(CaduceusUser::class.java)
+        val isCallerAdmin = existing?.role == UserRole.SUPER_ADMIN.name ||
+            existing?.role == UserRole.EVENT_ADMIN.name
+        if (existing != null && isPersonalDetailsLocked(existing) && !isCallerAdmin) {
+            throw IllegalStateException("Your personal details are permanently locked after initial submission. Contact an Admin if changes are needed.")
+        }
+
         val cleanName = fullName.trim()
         val cleanCollege = collegeName.trim()
         val cleanDesignation = designation.trim()
         val cleanBatch = batch.trim()
         val cleanRoll = rollNumber.trim()
+        val cleanPhone = phone.trim()
         val formattedDept = listOfNotNull(
             cleanDesignation.takeIf { it.isNotBlank() },
             cleanBatch.takeIf { it.isNotBlank() }?.let { "Batch $it" },
@@ -226,12 +265,52 @@ class CaduceusRepository(private val context: Context) {
             "batch" to cleanBatch,
             "rollNumber" to cleanRoll,
             "studentId" to cleanRoll,
+            "phone" to cleanPhone,
             "department" to formattedDept,
             "profileCompleted" to true,
+            "personalDetailsLocked" to true,
             "updatedAt" to FieldValue.serverTimestamp()
         )
 
-        db.collection("users").document(uid).update(updates).await()
+        docRef.update(updates).await()
+    }
+
+    suspend fun adminUpdateUserPersonalDetails(
+        targetUid: String,
+        fullName: String,
+        collegeName: String,
+        designation: String,
+        batch: String,
+        rollNumber: String,
+        phone: String
+    ): Result<Unit> = runCatching {
+        val cleanName = fullName.trim()
+        val cleanCollege = collegeName.trim()
+        val cleanDesignation = designation.trim()
+        val cleanBatch = batch.trim()
+        val cleanRoll = rollNumber.trim()
+        val cleanPhone = phone.trim()
+        val formattedDept = listOfNotNull(
+            cleanDesignation.takeIf { it.isNotBlank() },
+            cleanBatch.takeIf { it.isNotBlank() }?.let { "Batch $it" },
+            cleanRoll.takeIf { it.isNotBlank() }?.let { "Roll $it" }
+        ).joinToString(" • ").ifBlank { "Cultural Delegate" }
+
+        val updates = hashMapOf<String, Any>(
+            "fullName" to cleanName,
+            "collegeName" to cleanCollege,
+            "designation" to cleanDesignation,
+            "batch" to cleanBatch,
+            "rollNumber" to cleanRoll,
+            "studentId" to cleanRoll,
+            "phone" to cleanPhone,
+            "department" to formattedDept,
+            "profileCompleted" to true,
+            "personalDetailsLocked" to true,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        db.collection("users").document(targetUid).update(updates).await()
     }
 
     suspend fun getUserProfileOnce(uid: String): CaduceusUser? {
@@ -312,6 +391,64 @@ class CaduceusRepository(private val context: Context) {
             "approvalStatus", status.name,
             "updatedAt", FieldValue.serverTimestamp()
         ).await()
+
+        if (status == ApprovalStatus.APPROVED) {
+            val notifPayload = hashMapOf<String, Any>(
+                "title" to "Registration Approved",
+                "message" to "Your registration has been approved! You now have full access to the app.",
+                "category" to "ACCOUNT_APPROVED",
+                "read" to false,
+                "bannerDismissed" to false,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("users")
+                .document(targetUid)
+                .collection("notifications")
+                .document("registration_approved")
+                .set(notifPayload)
+                .await()
+        }
+    }
+
+    fun observeUserNotifications(uid: String): Flow<List<UserNotification>> {
+        if (uid.isBlank()) return kotlinx.coroutines.flow.flowOf(emptyList())
+        return db.collection("users")
+            .document(uid)
+            .collection("notifications")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(20)
+            .snapshots()
+            .map { snapshot -> snapshot.toObjects(UserNotification::class.java) }
+    }
+
+    suspend fun dismissUserApprovalBanner(uid: String, notifId: String) {
+        if (uid.isBlank() || notifId.isBlank()) return
+        try {
+            db.collection("users")
+                .document(uid)
+                .collection("notifications")
+                .document(notifId)
+                .update(
+                    "bannerDismissed", true,
+                    "read", true
+                ).await()
+        } catch (_: Exception) {}
+    }
+
+    suspend fun markAllUserNotificationsRead(uid: String, notifIds: List<String>) {
+        if (uid.isBlank()) return
+        for (notifId in notifIds) {
+            if (notifId.isNotBlank()) {
+                try {
+                    db.collection("users")
+                        .document(uid)
+                        .collection("notifications")
+                        .document(notifId)
+                        .update("read", true)
+                        .await()
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     suspend fun setUserRole(targetUid: String, role: UserRole) {
@@ -338,8 +475,12 @@ class CaduceusRepository(private val context: Context) {
         .snapshots()
         .map { snapshot -> snapshot.toObjects(CaduceusEvent::class.java) }
 
-    suspend fun createOrUpdateEvent(event: CaduceusEvent) {
-        val docRef = if (event.id.isBlank()) {
+    suspend fun createOrUpdateEvent(
+        event: CaduceusEvent,
+        notifyAllUsers: Boolean = event.id.isBlank()
+    ): String {
+        val isNewEvent = event.id.isBlank()
+        val docRef = if (isNewEvent) {
             db.collection("events").document()
         } else {
             db.collection("events").document(event.id)
@@ -356,13 +497,48 @@ class CaduceusRepository(private val context: Context) {
             "coordinatorName" to event.coordinatorName,
             "coordinatorPhone" to event.coordinatorPhone,
             "rules" to event.rules,
+            "registrationLink" to event.registrationLink,
+            "posterUrl" to event.posterUrl,
             "isFeatured" to event.isFeatured,
             "updatedAt" to FieldValue.serverTimestamp()
         )
-        if (event.id.isBlank()) {
+        if (isNewEvent) {
             payload["createdAt"] = FieldValue.serverTimestamp()
         }
         docRef.set(payload, SetOptions.merge()).await()
+
+        if (isNewEvent && notifyAllUsers) {
+            val readableTime = formatEventNotificationTime(event.startTime)
+            val timePart = if (readableTime.isNotBlank()) " • $readableTime" else ""
+            val venuePart = if (event.venueName.isNotBlank()) " at ${event.venueName}" else ""
+            broadcastNotification(
+                title = "🎉 New Event: ${event.title}",
+                message = "${event.category}$timePart$venuePart. Check the Events tab for full schedule & details!",
+                category = "NEW_EVENT",
+                targetVenue = event.venueName,
+                eventId = docRef.id,
+                isPinned = true
+            )
+        }
+        return docRef.id
+    }
+
+    private fun formatEventNotificationTime(rawStartTime: String): String {
+        val trimmed = rawStartTime.trim()
+        if (trimmed.isBlank()) return ""
+        if (!trimmed.contains("T")) return trimmed
+        return try {
+            val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+            }
+            val out = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a 'IST'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata")
+            }
+            val parsed = parser.parse(trimmed.substringBefore("+").substringBefore("Z"))
+            if (parsed != null) out.format(parsed) else trimmed
+        } catch (_: Exception) {
+            trimmed
+        }
     }
 
     suspend fun updateEventStatus(eventId: String, newStatus: EventStatus) {

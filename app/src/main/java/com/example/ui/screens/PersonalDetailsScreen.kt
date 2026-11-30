@@ -1,12 +1,12 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,9 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,7 +38,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -55,6 +58,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +69,7 @@ import com.example.ui.theme.BorderDark
 import com.example.ui.theme.DarkBloodRed
 import com.example.ui.theme.DarkObsidian
 import com.example.ui.theme.PrimaryCrimson
+import com.example.ui.theme.StatusStartingSoon
 import com.example.ui.theme.SurfaceCard
 import com.example.ui.theme.TextLightGrey
 import com.example.ui.theme.TextMuted
@@ -74,7 +79,6 @@ import com.example.ui.theme.VoidBlack
 @Composable
 fun PersonalDetailsScreen(
     user: CaduceusUser,
-    isEditMode: Boolean = false,
     isSaving: Boolean = false,
     errorMessage: String? = null,
     onSaveDetails: (
@@ -82,9 +86,9 @@ fun PersonalDetailsScreen(
         collegeName: String,
         designation: String,
         batch: String,
-        rollNumber: String
+        rollNumber: String,
+        phone: String
     ) -> Unit,
-    onCancelEdit: (() -> Unit)? = null,
     onSignOut: (() -> Unit)? = null
 ) {
     val initialName = remember(user.userId, user.fullName) {
@@ -102,6 +106,7 @@ fun PersonalDetailsScreen(
     var designation by remember(user.userId) { mutableStateOf(user.designation) }
     var batch by remember(user.userId) { mutableStateOf(user.batch) }
     var rollNumber by remember(user.userId) { mutableStateOf(initialRoll) }
+    var phone by remember(user.userId) { mutableStateOf(user.phone) }
     var localValidationError by remember { mutableStateOf<String?>(null) }
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
@@ -155,7 +160,7 @@ fun PersonalDetailsScreen(
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
-                    text = if (isEditMode) "ATTENDEE PROFILE" else "MANDATORY ATTENDEE DETAILS",
+                    text = "ONE-TIME ATTENDEE REGISTRATION",
                     style = MaterialTheme.typography.labelSmall.copy(
                         color = AntiqueGold,
                         fontWeight = FontWeight.Bold,
@@ -168,7 +173,7 @@ fun PersonalDetailsScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = if (isEditMode) "UPDATE PERSONAL DETAILS" else "COMPLETE YOUR PROFILE",
+                text = "COMPLETE YOUR PROFILE",
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = MaterialTheme.typography.displaySmall.fontFamily,
                     color = TextWhite,
@@ -180,11 +185,7 @@ fun PersonalDetailsScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = if (isEditMode) {
-                    "Update your personal details shown on your digital pass and verification record."
-                } else {
-                    "Please fill in all required personal details below to continue to verification and your Digital Fest Pass."
-                },
+                text = "Enter your official attendee details below for your Digital Fest Pass and admin verification.",
                 style = MaterialTheme.typography.bodySmall.copy(
                     color = TextLightGrey,
                     textAlign = TextAlign.Center,
@@ -342,13 +343,41 @@ fun PersonalDetailsScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Characters,
-                            imeAction = ImeAction.Done
+                            imeAction = ImeAction.Next
                         ),
                         colors = textFieldColors,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("personal_roll_input")
+                    )
+
+                    // 6. Contact Info (Phone)
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = {
+                            phone = it
+                            localValidationError = null
+                        },
+                        label = { Text("Contact Number (Optional)") },
+                        placeholder = { Text("e.g. +91 9876543210", color = TextMuted) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = "Contact Number",
+                                tint = AntiqueGold
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Done
+                        ),
+                        colors = textFieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("personal_phone_input")
                     )
 
                     val activeError = localValidationError ?: errorMessage
@@ -371,7 +400,40 @@ fun PersonalDetailsScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    // Prominent Pre-Submit Lock Disclaimer right above the Submit / Save Profile button
+                    Surface(
+                        color = DarkBloodRed.copy(alpha = 0.48f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, StatusStartingSoon.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("personal_lock_disclaimer")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WarningAmber,
+                                contentDescription = "Verification Warning",
+                                tint = StatusStartingSoon,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .padding(top = 2.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Please verify your details carefully before submitting. Once saved, personal details cannot be edited or changed later.",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = TextWhite,
+                                    fontWeight = FontWeight.Medium,
+                                    lineHeight = 18.sp
+                                )
+                            )
+                        }
+                    }
 
                     Button(
                         onClick = {
@@ -380,6 +442,7 @@ fun PersonalDetailsScreen(
                             val trimmedDesignation = designation.trim()
                             val trimmedBatch = batch.trim()
                             val trimmedRoll = rollNumber.trim()
+                            val trimmedPhone = phone.trim()
 
                             val validationMsg = when {
                                 trimmedName.isBlank() -> "Please enter your name."
@@ -399,7 +462,8 @@ fun PersonalDetailsScreen(
                                     trimmedCollege,
                                     trimmedDesignation,
                                     trimmedBatch,
-                                    trimmedRoll
+                                    trimmedRoll,
+                                    trimmedPhone
                                 )
                             }
                         },
@@ -418,31 +482,17 @@ fun PersonalDetailsScreen(
                                 strokeWidth = 2.dp
                             )
                         } else {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Submit and Lock Profile",
+                                tint = TextWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isEditMode) "SAVE CHANGES" else "SUBMIT & CONTINUE",
+                                text = "SUBMIT & SAVE PROFILE",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     color = TextWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
-
-                    if (isEditMode && onCancelEdit != null) {
-                        OutlinedButton(
-                            onClick = onCancelEdit,
-                            enabled = !isSaving,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("personal_cancel_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, BorderDark)
-                        ) {
-                            Text(
-                                text = "CANCEL",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    color = AntiqueGold,
                                     fontWeight = FontWeight.Bold
                                 )
                             )
@@ -451,7 +501,7 @@ fun PersonalDetailsScreen(
                 }
             }
 
-            if (!isEditMode && onSignOut != null) {
+            if (onSignOut != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 TextButton(
                     onClick = onSignOut,

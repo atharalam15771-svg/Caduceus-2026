@@ -54,6 +54,7 @@ import com.example.R
 import com.example.data.model.CaduceusEvent
 import com.example.data.model.CaduceusNotification
 import com.example.data.model.EventStatus
+import com.example.data.util.EventPosterImage
 import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.BloodRedGlow
 import com.example.ui.theme.BorderDark
@@ -289,6 +290,21 @@ fun EventCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            if (event.posterUrl.isNotBlank()) {
+                EventPosterImage(
+                    posterUrl = event.posterUrl,
+                    contentDescription = "${event.title} Poster",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, AntiqueGold.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .testTag("event_card_poster_${event.id}")
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
             Text(
                 text = event.title,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -315,7 +331,10 @@ fun EventCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Default.LocationOn,
                         contentDescription = "Venue",
@@ -328,15 +347,24 @@ fun EventCard(
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = AntiqueGold,
                             fontSize = 11.sp
-                        )
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                val formattedTime = if (event.startTime.contains("T")) {
+                    event.startTime.substringAfter("T").take(5) + " IST"
+                } else {
+                    event.startTime.ifBlank { "TBA" }
+                }
                 Text(
-                    text = event.startTime.substringAfter("T").take(5) + " IST",
+                    text = formattedTime,
                     style = MaterialTheme.typography.labelSmall.copy(
                         color = TextLightGrey,
                         fontSize = 11.sp
-                    )
+                    ),
+                    maxLines = 1
                 )
             }
         }

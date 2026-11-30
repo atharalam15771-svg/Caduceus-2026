@@ -4,5 +4,14 @@
       "database": "ai-studio-android-caduceus-840e7547-0469-4239-ab0c-b6dc0aea5d93",
       "rules": "firestore.rules"
     }
-  ]
+  ],
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8085
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
 }

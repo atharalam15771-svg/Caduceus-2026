@@ -21,8 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
@@ -68,8 +68,7 @@ fun PendingApprovalScreen(
     isCheckingStatus: Boolean,
     statusMessage: String?,
     onCheckStatus: () -> Unit,
-    onSignOut: () -> Unit,
-    onEditDetails: (() -> Unit)? = null
+    onSignOut: () -> Unit
 ) {
     val isRejected = user.approvalStatus == ApprovalStatus.REJECTED.name
     val accentColor = if (isRejected) PrimaryCrimson else AntiqueGold
@@ -157,10 +156,11 @@ fun PendingApprovalScreen(
 
                     Surface(
                         color = if (isRejected) PrimaryCrimson.copy(alpha = 0.22f) else DarkBloodRed,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("pending_approval_banner")
                     ) {
                         Text(
-                            text = if (isRejected) "ACCESS NOT APPROVED" else "PENDING ADMIN APPROVAL",
+                            text = if (isRejected) "ACCESS NOT APPROVED" else "PENDING APPROVAL",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = if (isRejected) PrimaryCrimson else StatusStartingSoon,
                                 fontWeight = FontWeight.Bold,
@@ -264,10 +264,36 @@ fun PendingApprovalScreen(
                                     style = MaterialTheme.typography.bodySmall.copy(color = TextLightGrey)
                                 )
                             }
+                            if (user.phone.isNotBlank()) {
+                                Text(
+                                    text = "Contact: ${user.phone}",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = TextLightGrey)
+                                )
+                            }
                             if (user.festPassId.isNotBlank()) {
                                 Text(
                                     text = "Pass ID: ${user.festPassId}",
                                     style = MaterialTheme.typography.labelSmall.copy(color = TextMuted)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.testTag("pending_locked_badge")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = "Locked",
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Details locked • Contact an Admin for edits",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = TextMuted,
+                                        fontSize = 11.sp
+                                    )
                                 )
                             }
                         }
@@ -314,35 +340,6 @@ fun PendingApprovalScreen(
                                 text = "CHECK APPROVAL STATUS",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     color = TextWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
-
-                    if (onEditDetails != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedButton(
-                            onClick = onEditDetails,
-                            enabled = !isCheckingStatus,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("pending_edit_details_button"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Personal Details",
-                                tint = AntiqueGold,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "EDIT PERSONAL DETAILS",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    color = AntiqueGold,
                                     fontWeight = FontWeight.Bold
                                 )
                             )

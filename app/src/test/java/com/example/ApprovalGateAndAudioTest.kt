@@ -118,7 +118,7 @@ class ApprovalGateAndAudioTest {
         }
 
         composeRule.onNodeWithTag("pending_approval_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("PENDING ADMIN APPROVAL").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("PENDING APPROVAL").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Aarav Sen").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("aarav@example.com").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("pending_check_status_button").performScrollTo().performClick()

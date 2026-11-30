@@ -45,35 +45,75 @@ service cloud.firestore {
       return isAdmin() || currentUserApproval() == 'APPROVED';
     }
 
-    // Users collection: strict RBAC & Admin Verification Gate
+    function isPersonalProfileLocked(data) {
+      return data.get('personalDetailsLocked', false) == true ||
+        data.get('profileCompleted', false) == true;
+    }
+
+    function lockedFieldsUntouched() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'fullName',
+        'collegeName',
+        'designation',
+        'batch',
+        'rollNumber',
+        'studentId',
+        'department',
+        'phone',
+        'profileCompleted',
+        'personalDetailsLocked'
+      ]);
+    }
+
+    // Users collection: strict RBAC, Admin Verification Gate & One-Time Personal Details Lock
     match /users/{userId} {
       // Users can read their own profile; only Admins can list/read all users
       allow read: if isOwner(userId) || isAdmin();
 
       // New users can only create their own profile with STUDENT + PENDING (or SUPER_ADMIN + APPROVED for verified owner email)
+      // Personal details must start unlocked on initial creation
       allow create: if isOwner(userId) &&
         request.resource.data.userId == request.auth.uid &&
         (
           (request.resource.data.role == 'STUDENT' && request.resource.data.approvalStatus == 'PENDING') ||
           (isSuperAdminToken() && request.resource.data.role == 'SUPER_ADMIN' && request.resource.data.approvalStatus == 'APPROVED')
         ) &&
-        request.resource.data.checkedIn == false;
+        request.resource.data.checkedIn == false &&
+        request.resource.data.get('personalDetailsLocked', false) == false &&
+        request.resource.data.get('profileCompleted', false) == false;
 
       // Updates:
-      // 1) Super Admin can manage all user fields including promoting/demoting EVENT_ADMIN & approvalStatus
-      // 2) Event Admin can update approvalStatus & gate check-in fields, but cannot change roles
-      // 3) Owners can update their own non-privileged profile fields (zodiacSign, lastLoginAt, updatedAt, fullName), NEVER approvalStatus or role
+      // 1) Super Admin can manage all user fields including overriding locked personal details, roles & approvalStatus
+      // 2) Event Admin can override locked personal details, update approvalStatus & gate check-in fields, but cannot change roles
+      // 3) Owners can update non-privileged fields; once personal details are locked/submitted, they CANNOT modify personal details
       allow update: if isSuperAdmin() ||
         (isAdmin() &&
           request.resource.data.role == resource.data.role) ||
         (isOwner(userId) &&
+          request.resource.data.userId == resource.data.userId &&
           request.resource.data.role == resource.data.role &&
           request.resource.data.approvalStatus == resource.data.approvalStatus &&
           (!('checkedIn' in resource.data) || request.resource.data.checkedIn == resource.data.checkedIn) &&
           (!('checkedInBy' in resource.data) || request.resource.data.checkedInBy == resource.data.checkedInBy) &&
-          request.resource.data.festPassId == resource.data.festPassId);
+          request.resource.data.festPassId == resource.data.festPassId &&
+          (!isPersonalProfileLocked(resource.data) || lockedFieldsUntouched()));
 
       allow delete: if false;
+
+      // Per-user private notifications (e.g., Admin approval notice)
+      match /notifications/{notifId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isAdmin();
+        allow update: if isAdmin() ||
+          (isOwner(userId) &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'title',
+              'message',
+              'category',
+              'createdAt'
+            ]));
+        allow delete: if isAdmin();
+      }
     }
 
     // Events collection: approved attendee read, Admin-only write

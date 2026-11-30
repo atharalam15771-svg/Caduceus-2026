@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -14,21 +15,31 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,10 +48,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.ClearCredentialStateRequest
@@ -72,6 +86,10 @@ import com.example.ui.theme.AntiqueGold
 import com.example.ui.theme.CaduceusTheme
 import com.example.ui.theme.DarkBloodRed
 import com.example.ui.theme.DarkObsidian
+import com.example.ui.theme.PrimaryCrimson
+import com.example.ui.theme.StatusCompleted
+import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.TextLightGrey
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextWhite
 import com.example.ui.theme.VoidBlack
@@ -179,7 +197,7 @@ fun CaduceusAppRoot(
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
 
-    var rootState by remember { mutableStateOf(RootNavState.SPLASH) }
+    var rootState by rememberSaveable { mutableStateOf(RootNavState.SPLASH) }
     var startInAdminPortal by remember { mutableStateOf(false) }
     var currentAuthUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
@@ -347,8 +365,7 @@ fun MainFestAppContainer(
     var isCheckingApproval by remember { mutableStateOf(false) }
     var approvalStatusMessage by remember { mutableStateOf<String?>(null) }
 
-    var showAdminPortal by remember { mutableStateOf(initialShowAdminPortal) }
-    var isEditingPersonalDetails by remember(authUid) { mutableStateOf(false) }
+    var showAdminPortal by rememberSaveable { mutableStateOf(initialShowAdminPortal) }
     var isSavingPersonalDetails by remember { mutableStateOf(false) }
     var personalDetailsError by remember { mutableStateOf<String?>(null) }
 
@@ -422,21 +439,14 @@ fun MainFestAppContainer(
         return
     }
 
-    // Prompt for mandatory Personal Details right after Google Sign-In (or when editing from Pending/Profile)
+    // One-time mandatory Personal Details onboarding after initial Google Sign-In; permanently locks after submission
     val needsPersonalDetails = CaduceusRepository.shouldPromptPersonalDetails(currentProfile)
-    if (needsPersonalDetails || isEditingPersonalDetails) {
-        if (isEditingPersonalDetails) {
-            BackHandler {
-                personalDetailsError = null
-                isEditingPersonalDetails = false
-            }
-        }
+    if (needsPersonalDetails) {
         PersonalDetailsScreen(
             user = currentProfile,
-            isEditMode = isEditingPersonalDetails,
             isSaving = isSavingPersonalDetails,
             errorMessage = personalDetailsError,
-            onSaveDetails = { name, college, designationVal, batchVal, rollVal ->
+            onSaveDetails = { name, college, designationVal, batchVal, rollVal, phoneVal ->
                 CaduceusAudioManager.playTap(context)
                 isSavingPersonalDetails = true
                 personalDetailsError = null
@@ -447,7 +457,8 @@ fun MainFestAppContainer(
                         collegeName = college,
                         designation = designationVal,
                         batch = batchVal,
-                        rollNumber = rollVal
+                        rollNumber = rollVal,
+                        phone = phoneVal
                     )
                     if (result.isSuccess) {
                         val refreshed = repository.getUserProfileOnce(authUid)
@@ -458,9 +469,10 @@ fun MainFestAppContainer(
                             batch = batchVal,
                             rollNumber = rollVal,
                             studentId = rollVal,
-                            profileCompleted = true
+                            phone = phoneVal,
+                            profileCompleted = true,
+                            personalDetailsLocked = true
                         )
-                        isEditingPersonalDetails = false
                     } else {
                         personalDetailsError = result.exceptionOrNull()?.localizedMessage
                             ?: "Unable to save details right now. Please try again."
@@ -468,19 +480,10 @@ fun MainFestAppContainer(
                     isSavingPersonalDetails = false
                 }
             },
-            onCancelEdit = if (isEditingPersonalDetails) {
-                {
-                    CaduceusAudioManager.playTap(context)
-                    personalDetailsError = null
-                    isEditingPersonalDetails = false
-                }
-            } else null,
-            onSignOut = if (!isEditingPersonalDetails) {
-                {
-                    CaduceusAudioManager.playTap(context)
-                    onSignOut()
-                }
-            } else null
+            onSignOut = {
+                CaduceusAudioManager.playTap(context)
+                onSignOut()
+            }
         )
         return
     }
@@ -520,11 +523,6 @@ fun MainFestAppContainer(
             onSignOut = {
                 CaduceusAudioManager.playTap(context)
                 onSignOut()
-            },
-            onEditDetails = {
-                CaduceusAudioManager.playTap(context)
-                personalDetailsError = null
-                isEditingPersonalDetails = true
             }
         )
         return
@@ -539,10 +537,6 @@ fun MainFestAppContainer(
         launchNotificationsTab = launchNotificationsTab,
         onConsumeNotificationsTab = onConsumeNotificationsTab,
         repository = repository,
-        onEditPersonalDetails = {
-            personalDetailsError = null
-            isEditingPersonalDetails = true
-        },
         onSignOut = onSignOut
     )
 }
@@ -557,19 +551,43 @@ private fun ApprovedFestContent(
     launchNotificationsTab: Boolean,
     onConsumeNotificationsTab: () -> Unit,
     repository: CaduceusRepository,
-    onEditPersonalDetails: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val events by repository.observeEvents().collectAsState(initial = emptyList())
     val notifications by repository.observeNotifications().collectAsState(initial = emptyList())
+    val userNotifications by repository.observeUserNotifications(authUid).collectAsState(initial = emptyList())
     val venues by repository.observeVenues().collectAsState(initial = emptyList())
     val festSettings by repository.observeFestSettings().collectAsState(initial = FestSettings())
     val leaderboard by repository.observeLeaderboard().collectAsState(initial = emptyList())
 
-    var activeTab by remember { mutableStateOf(MainTab.HOME) }
+    var activeTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var selectedEvent by remember { mutableStateOf<CaduceusEvent?>(null) }
     var showDigitalPass by remember { mutableStateOf(false) }
+
+    val approvalPrefs = remember(context) {
+        context.getSharedPreferences("caduceus_approval_prefs", Context.MODE_PRIVATE)
+    }
+    var isLocalBannerDismissed by remember(authUid) {
+        mutableStateOf(approvalPrefs.getBoolean("dismissed_approval_banner_$authUid", false))
+    }
+    var isApprovalModalDismissed by remember(authUid) {
+        mutableStateOf(approvalPrefs.getBoolean("seen_approval_modal_$authUid", false))
+    }
+
+    val isStudentApproved = currentProfile.role == UserRole.STUDENT.name &&
+        currentProfile.approvalStatus == ApprovalStatus.APPROVED.name
+    val approvalNotif = userNotifications.firstOrNull { it.category == "ACCOUNT_APPROVED" }
+    val showApprovalBanner = isStudentApproved &&
+        !isLocalBannerDismissed &&
+        !(approvalNotif?.bannerDismissed ?: false)
+    val showApprovalModal = isStudentApproved &&
+        !isApprovalModalDismissed &&
+        !(approvalNotif?.bannerDismissed ?: false) &&
+        !showAdminPortal
+    val unreadPersonalCount = userNotifications.count { !it.read } +
+        if (isStudentApproved && approvalNotif == null && !isLocalBannerDismissed) 1 else 0
 
     LaunchedEffect(launchNotificationsTab) {
         if (launchNotificationsTab) {
@@ -606,7 +624,22 @@ private fun ApprovedFestContent(
         } catch (_: Exception) {}
     }
 
-    // Dispatch unseen notifications as real Android mobile heads-up & lock-screen notifications
+    // Trigger Android system tray notification when a student's registration is approved
+    LaunchedEffect(authUid, isStudentApproved, approvalNotif?.id) {
+        if (isStudentApproved) {
+            val triggered = CaduceusNotificationHelper.showHeadsUpNotificationIfUnseen(
+                context = context,
+                docId = "account_approved_$authUid",
+                title = "Registration Approved!",
+                message = "Your registration has been approved! You now have full access to the app."
+            )
+            if (triggered) {
+                CaduceusAudioManager.playAlert(context)
+            }
+        }
+    }
+
+    // Dispatch unseen broadcast notifications as real Android mobile heads-up & lock-screen notifications
     LaunchedEffect(notifications) {
         var anyTriggered = false
         for (notif in notifications.asReversed()) {
@@ -636,6 +669,41 @@ private fun ApprovedFestContent(
     val appInstalls by remember(isAdmin) {
         if (isAdmin) repository.observeAppInstalls() else flowOf(emptyList())
     }.collectAsState(initial = emptyList())
+
+    // Immediate heads-up tray notification for Admins when a new student awaits approval
+    LaunchedEffect(isAdmin, allUsers) {
+        if (isAdmin) {
+            val pendingStudents = allUsers.filter {
+                it.role == UserRole.STUDENT.name &&
+                    it.approvalStatus == ApprovalStatus.PENDING.name
+            }
+            var triggeredAny = false
+            for (student in pendingStudents) {
+                val studentUid = student.userId.ifBlank { student.id }
+                val cleanName = student.fullName.trim().takeIf {
+                    it.isNotBlank() && !it.equals("Caduceus Attendee", ignoreCase = true)
+                }
+                val label = when {
+                    cleanName != null && student.email.isNotBlank() -> "$cleanName (${student.email})"
+                    cleanName != null -> cleanName
+                    student.email.isNotBlank() -> student.email
+                    else -> "New Attendee"
+                }
+                if (studentUid.isNotBlank()) {
+                    val triggered = CaduceusNotificationHelper.showHeadsUpNotificationIfUnseen(
+                        context = context,
+                        docId = "admin_pending_reg_$studentUid",
+                        title = "New Student Registration",
+                        message = "New student registration: $label requires approval."
+                    )
+                    if (triggered) triggeredAny = true
+                }
+            }
+            if (triggeredAny) {
+                CaduceusAudioManager.playAlert(context)
+            }
+        }
+    }
 
     // Admin-only initial fest seeding & legacy sample cleanup
     LaunchedEffect(isAdmin) {
@@ -676,6 +744,67 @@ private fun ApprovedFestContent(
             onBack = { selectedEvent = null }
         )
         return
+    }
+
+    if (showApprovalModal) {
+        AlertDialog(
+            onDismissRequest = {
+                isApprovalModalDismissed = true
+                approvalPrefs.edit().putBoolean("seen_approval_modal_$authUid", true).apply()
+            },
+            containerColor = SurfaceCard,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = "Registration Approved",
+                        tint = StatusCompleted,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "REGISTRATION APPROVED!",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = StatusCompleted,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            },
+            text = {
+                Text(
+                    text = "Your registration has been approved! You now have full access to the app.",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = TextWhite,
+                        lineHeight = 20.sp
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isApprovalModalDismissed = true
+                        approvalPrefs.edit().putBoolean("seen_approval_modal_$authUid", true).apply()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryCrimson),
+                    modifier = Modifier.testTag("approval_modal_continue_button")
+                ) {
+                    Text("ENTER CADUCEUS 2026", color = TextWhite)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        isApprovalModalDismissed = true
+                        approvalPrefs.edit().putBoolean("seen_approval_modal_$authUid", true).apply()
+                        activeTab = MainTab.NOTIFICATIONS
+                    },
+                    modifier = Modifier.testTag("approval_modal_alerts_button")
+                ) {
+                    Text("VIEW IN ALERTS", color = AntiqueGold)
+                }
+            }
+        )
     }
 
     // Main 5-tab Navigation Scaffold
@@ -806,6 +935,22 @@ private fun ApprovedFestContent(
                     onSelectEvent = {
                         CaduceusAudioManager.playTap(context)
                         selectedEvent = it
+                    },
+                    unreadPersonalCount = unreadPersonalCount,
+                    showApprovalBanner = showApprovalBanner,
+                    onDismissApprovalBanner = {
+                        isLocalBannerDismissed = true
+                        isApprovalModalDismissed = true
+                        approvalPrefs.edit()
+                            .putBoolean("dismissed_approval_banner_$authUid", true)
+                            .putBoolean("seen_approval_modal_$authUid", true)
+                            .apply()
+                        scope.launch {
+                            repository.dismissUserApprovalBanner(
+                                uid = authUid,
+                                notifId = approvalNotif?.id ?: "registration_approved"
+                            )
+                        }
                     }
                 )
                 MainTab.EVENTS -> EventsScreen(
@@ -819,9 +964,20 @@ private fun ApprovedFestContent(
                 MainTab.NOTIFICATIONS -> NotificationsScreen(
                     notifications = notifications,
                     onSelectNotification = { notif ->
-                        val matchingEvent = events.firstOrNull { it.venueName.equals(notif.targetVenue, ignoreCase = true) }
+                        val matchingEvent = events.firstOrNull { notif.eventId.isNotBlank() && it.id == notif.eventId }
+                            ?: events.firstOrNull { it.venueName.equals(notif.targetVenue, ignoreCase = true) }
                         if (matchingEvent != null) {
                             selectedEvent = matchingEvent
+                        }
+                    },
+                    userNotifications = userNotifications,
+                    showApprovedFallback = isStudentApproved,
+                    onMarkUserNotificationsRead = {
+                        scope.launch {
+                            repository.markAllUserNotificationsRead(
+                                uid = authUid,
+                                notifIds = userNotifications.filter { !it.read }.map { it.id }
+                            )
                         }
                     }
                 )
@@ -841,8 +997,7 @@ private fun ApprovedFestContent(
                     onSignOut = {
                         CaduceusAudioManager.playTap(context)
                         onSignOut()
-                    },
-                    onEditPersonalDetails = onEditPersonalDetails
+                    }
                 )
             }
         }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
@@ -37,7 +38,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,8 +88,7 @@ fun ProfileAndMoreScreen(
     leaderboard: List<LeaderboardEntry>,
     onOpenDigitalPass: () -> Unit,
     onOpenAdminPortal: () -> Unit,
-    onSignOut: () -> Unit,
-    onEditPersonalDetails: () -> Unit = {}
+    onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     var isAudioEnabled by remember { mutableStateOf(CaduceusAudioManager.isAudioEnabled(context)) }
@@ -192,33 +193,123 @@ fun ProfileAndMoreScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                OutlinedButton(
-                    onClick = {
-                        CaduceusAudioManager.playTap(context)
-                        onEditPersonalDetails()
-                    },
+                Surface(
+                    color = DarkObsidian,
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("profile_edit_details_button"),
-                    shape = RoundedCornerShape(10.dp)
+                        .testTag("profile_locked_details_card")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit Personal Details",
-                        tint = AntiqueGold,
-                        modifier = Modifier.size(16.dp)
+                    val lockedColors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = TextWhite,
+                        disabledBorderColor = BorderDark,
+                        disabledLabelColor = AntiqueGold,
+                        disabledContainerColor = VoidBlack.copy(alpha = 0.5f)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (user.profileCompleted) "EDIT PERSONAL DETAILS" else "ADD PERSONAL DETAILS",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = AntiqueGold,
-                            fontWeight = FontWeight.Bold
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Locked Personal Details",
+                                tint = AntiqueGold,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "LOCKED PERSONAL DETAILS (ADMIN EDIT ONLY)",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = AntiqueGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                        OutlinedTextField(
+                            value = user.fullName.ifBlank { "-" },
+                            onValueChange = {},
+                            enabled = false,
+                            readOnly = true,
+                            label = { Text("Name") },
+                            colors = lockedColors,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("profile_readonly_name")
                         )
-                    )
+                        OutlinedTextField(
+                            value = user.collegeName.ifBlank { "-" },
+                            onValueChange = {},
+                            enabled = false,
+                            readOnly = true,
+                            label = { Text("College Name") },
+                            colors = lockedColors,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("profile_readonly_college")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = user.designation.ifBlank { "-" },
+                                onValueChange = {},
+                                enabled = false,
+                                readOnly = true,
+                                label = { Text("Designation") },
+                                colors = lockedColors,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("profile_readonly_designation")
+                            )
+                            OutlinedTextField(
+                                value = user.batch.ifBlank { "-" },
+                                onValueChange = {},
+                                enabled = false,
+                                readOnly = true,
+                                label = { Text("Batch") },
+                                colors = lockedColors,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("profile_readonly_batch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = user.rollNumber.ifBlank { user.studentId }.ifBlank { "-" },
+                                onValueChange = {},
+                                enabled = false,
+                                readOnly = true,
+                                label = { Text("Roll Number") },
+                                colors = lockedColors,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("profile_readonly_roll")
+                            )
+                            OutlinedTextField(
+                                value = user.phone.ifBlank { "Not provided" },
+                                onValueChange = {},
+                                enabled = false,
+                                readOnly = true,
+                                label = { Text("Contact Info") },
+                                colors = lockedColors,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("profile_readonly_phone")
+                            )
+                        }
+                        Text(
+                            text = "Personal details are permanently locked after submission. Contact an Admin to request changes.",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = TextMuted,
+                                fontSize = 11.sp
+                            )
+                        )
+                    }
                 }
             }
         }

@@ -77,6 +77,7 @@ import com.example.data.model.EventStatus
 import com.example.data.model.FestSettings
 import com.example.data.model.UserRole
 import com.example.data.util.CaduceusAudioManager
+import androidx.compose.material.icons.filled.VerifiedUser
 import com.example.ui.components.CaduceusLogoHeader
 import com.example.ui.components.EventCard
 import com.example.ui.components.UrgentCalloutBanner
@@ -85,6 +86,7 @@ import com.example.ui.theme.BorderDark
 import com.example.ui.theme.DarkBloodRed
 import com.example.ui.theme.DarkObsidian
 import com.example.ui.theme.PrimaryCrimson
+import com.example.ui.theme.StatusCompleted
 import com.example.ui.theme.StatusLive
 import com.example.ui.theme.SurfaceCard
 import com.example.ui.theme.TextLightGrey
@@ -107,7 +109,10 @@ fun HomeScreen(
     onNavigateToZodiac: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onNavigateToAdmin: () -> Unit,
-    onSelectEvent: (CaduceusEvent) -> Unit
+    onSelectEvent: (CaduceusEvent) -> Unit,
+    unreadPersonalCount: Int = 0,
+    showApprovalBanner: Boolean = false,
+    onDismissApprovalBanner: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var dismissedNotifId by remember { mutableStateOf<String?>(null) }
@@ -289,14 +294,15 @@ fun HomeScreen(
                     )
                 }
 
+                val totalAlertCount = notifications.size + unreadPersonalCount
                 BadgedBox(
                     badge = {
-                        if (notifications.isNotEmpty()) {
+                        if (totalAlertCount > 0) {
                             Badge(
                                 containerColor = PrimaryCrimson,
                                 contentColor = TextWhite
                             ) {
-                                Text(text = notifications.size.toString())
+                                Text(text = totalAlertCount.toString())
                             }
                         }
                     }
@@ -385,6 +391,66 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold
                             ),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Registration Approval Welcome Banner
+        if (showApprovalBanner) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clickable { onNavigateToNotifications() }
+                    .testTag("home_approval_banner"),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceCard),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = Brush.horizontalGradient(listOf(StatusCompleted, AntiqueGold)),
+                    width = 1.5.dp
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = "Registration Approved",
+                        tint = StatusCompleted,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "REGISTRATION APPROVED",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = StatusCompleted,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Your registration has been approved! You now have full access to the app.",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = TextWhite,
+                                lineHeight = 18.sp
+                            )
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismissApprovalBanner,
+                        modifier = Modifier.testTag("dismiss_approval_banner_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Dismiss Approval Banner",
+                            tint = TextMuted,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
